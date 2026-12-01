@@ -21,11 +21,16 @@ bool DOVIDecoderConfigurationRecord::Parse(const std::vector<uint8_t>& data) {
   // https://www.dolby.com/us/en/technologies/dolby-vision/dolby-vision-bitstreams-within-the-iso-base-media-file-format-v2.0.pdf
   uint8_t major_version = 0;
   uint8_t minor_version = 0;
-  RCHECK(reader.ReadBits(8, &major_version) && major_version == 1 &&
+  RCHECK(reader.ReadBits(8, &major_version) &&
+         (major_version == 1 || major_version == 3) &&
          reader.ReadBits(8, &minor_version) && minor_version == 0 &&
          reader.ReadBits(7, &profile_) && reader.ReadBits(6, &level_) &&
          reader.SkipBits(3) &&
          reader.ReadBits(4, &bl_signal_compatibility_id_));
+  // Version 3.0 is supported for the 24-byte Profile 20 record used by
+  // stereoscopic MV-HEVC. Keep other versions and profiles rejected until
+  // their configuration formats are supported.
+  RCHECK(major_version == 1 || (profile_ == 20 && data.size() >= 24));
   return true;
 }
 

@@ -35,6 +35,34 @@ TEST(DOVIDecoderConfigurationRecordTest, FailOnIncorectVersion) {
   ASSERT_FALSE(dovi_config.Parse(dovi_config_data));
 }
 
+TEST(DOVIDecoderConfigurationRecordTest, Profile20Version3) {
+  const std::vector<uint8_t> dovi_config_data = {
+      0x03, 0x00, 0x28, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+
+  DOVIDecoderConfigurationRecord dovi_config;
+  ASSERT_TRUE(dovi_config.Parse(dovi_config_data));
+  EXPECT_EQ("dvh1.20.01", dovi_config.GetCodecString(FOURCC_dvh1));
+}
+
+TEST(DOVIDecoderConfigurationRecordTest, RejectUnsupportedVersion3Records) {
+  std::vector<uint8_t> dovi_config_data(24, 0);
+  dovi_config_data[0] = 3;
+  dovi_config_data[2] = 20 << 1;
+
+  DOVIDecoderConfigurationRecord dovi_config;
+  dovi_config_data[1] = 1;
+  EXPECT_FALSE(dovi_config.Parse(dovi_config_data));
+
+  dovi_config_data[1] = 0;
+  dovi_config_data[2] = 8 << 1;
+  EXPECT_FALSE(dovi_config.Parse(dovi_config_data));
+
+  dovi_config_data[2] = 20 << 1;
+  dovi_config_data.resize(23);
+  EXPECT_FALSE(dovi_config.Parse(dovi_config_data));
+}
+
 TEST(DOVIDecoderConfigurationRecordTest, FailOnInsufficientData) {
   const std::vector<uint8_t> dovi_config_data = {0x01, 0x00, 0x0A};
 

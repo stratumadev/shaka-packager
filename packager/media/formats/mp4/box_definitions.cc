@@ -1625,7 +1625,8 @@ bool VideoSampleEntry::ReadWriteInternal(BoxBuffer* buffer) {
         actual_format == FOURCC_dvhe || actual_format == FOURCC_dvh1 ||
         actual_format == FOURCC_hev1 || actual_format == FOURCC_hvc1;
     if (is_hevc) {
-      for (FourCC fourcc : {FOURCC_dvcC, FOURCC_dvvC, FOURCC_hvcE}) {
+      for (FourCC fourcc :
+           {FOURCC_dvcC, FOURCC_dvvC, FOURCC_dvwC, FOURCC_hvcE}) {
         CodecConfiguration dv_box;
         dv_box.box_type = fourcc;
         RCHECK(buffer->TryReadWriteChild(&dv_box));
@@ -1738,6 +1739,7 @@ bool VideoSampleEntry::HaveDolbyVisionConfig() const {
   for (CodecConfiguration codec_config : extra_codec_configs) {
     if (codec_config.box_type == FOURCC_dvcC ||
         codec_config.box_type == FOURCC_dvvC ||
+        codec_config.box_type == FOURCC_dvwC ||
         codec_config.box_type == FOURCC_hvcE)
       return true;
   }

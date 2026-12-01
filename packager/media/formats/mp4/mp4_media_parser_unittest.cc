@@ -6,12 +6,16 @@
 
 #include <packager/media/formats/mp4/mp4_media_parser.h>
 
+#include <algorithm>
 #include <functional>
+#include <iterator>
 
+#include <absl/flags/declare.h>
 #include <absl/log/log.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <packager/flag_saver.h>
 #include <packager/macros/logging.h>
 #include <packager/media/base/media_sample.h>
 #include <packager/media/base/raw_key_source.h>
@@ -23,6 +27,8 @@ using ::testing::_;
 using ::testing::DoAll;
 using ::testing::Return;
 using ::testing::SetArgPointee;
+
+ABSL_DECLARE_FLAG(bool, use_dovi_supplemental_codecs);
 
 namespace shaka {
 namespace media {
@@ -126,6 +132,72 @@ TEST_F(MP4MediaParserTest, UnalignedAppend) {
   ASSERT_TRUE(ParseMP4File("bear-640x360-av_frag.mp4", 512));
   EXPECT_EQ(2u, num_streams_);
   EXPECT_EQ(201u, num_samples_);
+}
+
+TEST_F(MP4MediaParserTest, StereoDolbyVisionCodecString) {
+  const std::vector<uint8_t> data = ReadTestDataFile("water-mv-hevc.mp4");
+  const uint8_t moov_type[] = {'m', 'o', 'o', 'v'};
+  const auto moov_type_pos = std::search(
+      data.begin(), data.end(), std::begin(moov_type), std::end(moov_type));
+  ASSERT_NE(data.end(), moov_type_pos);
+  ASSERT_GE(std::distance(data.begin(), moov_type_pos), 4);
+  const size_t moov_offset = std::distance(data.begin(), moov_type_pos) - 4;
+  std::vector<uint8_t> moov(data.begin() + moov_offset, data.end());
+  std::vector<size_t> box_offsets;
+  for (const std::string type :
+       {"moov", "trak", "mdia", "minf", "stbl", "stsd", "hvc1"}) {
+    const auto position =
+        std::search(moov.begin(), moov.end(), type.begin(), type.end());
+    ASSERT_NE(moov.end(), position);
+    ASSERT_GE(std::distance(moov.begin(), position), 4);
+    box_offsets.push_back(std::distance(moov.begin(), position) - 4);
+  }
+  const size_t sample_entry = box_offsets.back();
+  const uint32_t entry_size =
+      (static_cast<uint32_t>(moov[sample_entry]) << 24) |
+      (static_cast<uint32_t>(moov[sample_entry + 1]) << 16) |
+      (static_cast<uint32_t>(moov[sample_entry + 2]) << 8) |
+      moov[sample_entry + 3];
+  ASSERT_LE(sample_entry + entry_size, moov.size());
+  const std::vector<uint8_t> dovi = {
+      0x00, 0x00, 0x00, 0x20, 'd',  'v',  'c',  'C',  0x03, 0x00, 0x28,
+      0x0d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+  moov.insert(moov.begin() + sample_entry + entry_size, dovi.begin(),
+              dovi.end());
+  for (size_t offset : box_offsets) {
+    uint32_t size = (static_cast<uint32_t>(moov[offset]) << 24) |
+                    (static_cast<uint32_t>(moov[offset + 1]) << 16) |
+                    (static_cast<uint32_t>(moov[offset + 2]) << 8) |
+                    moov[offset + 3];
+    size += static_cast<uint32_t>(dovi.size());
+    moov[offset] = static_cast<uint8_t>(size >> 24);
+    moov[offset + 1] = static_cast<uint8_t>(size >> 16);
+    moov[offset + 2] = static_cast<uint8_t>(size >> 8);
+    moov[offset + 3] = static_cast<uint8_t>(size);
+  }
+  FlagSaver<bool> flag_saver(&FLAGS_use_dovi_supplemental_codecs);
+  for (bool supplemental : {false, true}) {
+    absl::SetFlag(&FLAGS_use_dovi_supplemental_codecs, supplemental);
+    for (const std::string format : {"dvh1", "hvc1"}) {
+      std::copy_n(format.begin(), 4, moov.begin() + sample_entry + 4);
+      parser_.reset(new MP4MediaParser());
+      stream_map_.clear();
+      InitializeParser(nullptr);
+      ASSERT_TRUE(AppendData(moov.data(), moov.size()));
+      ASSERT_EQ(1u, num_streams_);
+      const auto* video =
+          static_cast<VideoStreamInfo*>(stream_map_.begin()->second.get());
+      if (format == "dvh1") {
+        EXPECT_EQ("dvh1.20.01", video->codec_string());
+      } else if (supplemental) {
+        EXPECT_EQ(std::string::npos, video->codec_string().find("dvh1.20.01"));
+        EXPECT_EQ("dvh1.20.01", video->supplemental_codec());
+      } else {
+        EXPECT_NE(std::string::npos, video->codec_string().find(";dvh1.20.01"));
+      }
+    }
+  }
 }
 
 // Verify that the pixel width and pixel height are extracted correctly if

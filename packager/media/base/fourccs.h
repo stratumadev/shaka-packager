@@ -69,6 +69,7 @@ enum FourCC : uint32_t {
   FOURCC_dvh1 = 0x64766831,
   FOURCC_dvhe = 0x64766865,
   FOURCC_dvvC = 0x64767643,
+  FOURCC_dvwC = 0x64767743,
   FOURCC_ec_3 = 0x65632d33,  // "ec-3"
   FOURCC_ec3d = 0x65633364,
   FOURCC_edts = 0x65647473,

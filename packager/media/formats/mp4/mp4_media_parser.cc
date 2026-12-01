@@ -148,7 +148,8 @@ Codec ObjectTypeToCodec(ObjectType object_type) {
 std::vector<uint8_t> GetDOVIDecoderConfig(
     const std::vector<CodecConfiguration>& configs) {
   for (const CodecConfiguration& config : configs) {
-    if (config.box_type == FOURCC_dvcC || config.box_type == FOURCC_dvvC) {
+    if (config.box_type == FOURCC_dvcC || config.box_type == FOURCC_dvvC ||
+        config.box_type == FOURCC_dvwC) {
       return config.data;
     }
   }
@@ -814,6 +815,12 @@ bool MP4MediaParser::ParseMoov(BoxReader* reader) {
           if (!entry.extra_codec_configs.empty()) {
             // |extra_codec_configs| is present for Dolby Vision and/or
             // stereo MV-HEVC.
+            if (entry.HaveLHEVCConfig()) {
+              if (!UpdateLHEVCInfo(actual_format, hevc_config,
+                                   entry.extra_codec_configs, &codec_string)) {
+                return false;
+              }
+            }
             if (entry.HaveDolbyVisionConfig()) {
               if (use_dovi_supplemental) {
                 if (!UpdateDolbyVisionInfo(
@@ -829,12 +836,6 @@ bool MP4MediaParser::ParseMoov(BoxReader* reader) {
                                                      &codec_string)) {
                   return false;
                 }
-              }
-            }
-            if (entry.HaveLHEVCConfig()) {
-              if (!UpdateLHEVCInfo(actual_format, hevc_config,
-                                   entry.extra_codec_configs, &codec_string)) {
-                return false;
               }
             }
           }

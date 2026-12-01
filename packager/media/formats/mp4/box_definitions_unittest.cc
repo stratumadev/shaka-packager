@@ -1364,6 +1364,30 @@ TEST_F(BoxDefinitionsTest, SampleEntryExtraCodecConfigs) {
   EXPECT_EQ(entry.extra_codec_configs, new_entry.extra_codec_configs);
 }
 
+TEST_F(BoxDefinitionsTest, StereoDolbyVisionConfigRoundTrip) {
+  VideoSampleEntry entry;
+  Fill(&entry);
+  entry.sinf.format.format = FOURCC_dvh1;
+  entry.extra_codec_configs.clear();
+  for (FourCC fourcc : {FOURCC_dvwC, FOURCC_lhvC, FOURCC_vexu}) {
+    CodecConfiguration config;
+    config.box_type = fourcc;
+    config.data = {0x03, 0x00, 0x28, 0x0d};
+    entry.extra_codec_configs.push_back(config);
+  }
+  ASSERT_TRUE(entry.HaveDolbyVisionConfig());
+  ASSERT_TRUE(entry.HaveLHEVCConfig());
+  entry.Write(buffer_.get());
+
+  VideoSampleEntry readback;
+  ASSERT_TRUE(ReadBack(&readback));
+  EXPECT_TRUE(readback.HaveDolbyVisionConfig());
+  EXPECT_TRUE(readback.HaveLHEVCConfig());
+  EXPECT_EQ(entry.extra_codec_configs, readback.extra_codec_configs);
+  EXPECT_EQ(entry.ExtraCodecConfigsAsVector(),
+            readback.ExtraCodecConfigsAsVector());
+}
+
 TEST_F(BoxDefinitionsTest, CompactSampleSize_FieldSize16) {
   CompactSampleSize stz2;
   stz2.field_size = 16;
